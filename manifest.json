@@ -1,0 +1,30 @@
+{
+  "id": "./",
+  "name": "Angle de coin",
+  "name_localized": {
+    "fr": "Angle de coin",
+    "en": "Corner angle"
+  },
+  "short_name": "Angle de coin",
+  "short_name_localized": {
+    "fr": "Angle de coin",
+    "en": "Corner angle"
+  },
+  "description": "Calcul de l'angle d'un coin de mur par la loi des cosinus (Al-Kashi). Fonctionne hors ligne.",
+  "description_localized": {
+    "fr": "Calcul de l'angle d'un coin de mur par la loi des cosinus (Al-Kashi). Fonctionne hors ligne.",
+    "en": "Calculates the angle of a wall corner using the Law of Cosines (Al-Kashi). Works offline."
+  },
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14171c",
+  "theme_color": "#14171c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

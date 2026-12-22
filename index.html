@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Angle de coin</title>
+<meta name="description" content="Calcul de l'angle d'un coin de mur par la loi des cosinus (Al-Kashi).">
+<meta name="theme-color" content="#14171c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --bg: #14171c;
+    --card: #1e232b;
+    --key: #2a313c;
+    --key-fn: #232933;
+    --line: #353d4a;
+    --text: #f2f4f7;
+    --muted: #9aa4b2;
+    --accent: #ff9f1c;
+    --blue: #5ab0ff;
+    --ok: #3ecf8e;
+    --warn: #ff5c5c;
+    --wall: #6b7686;
+    --gap: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
+
+  /* One screen, no scroll: header, flexible result area, tiles, keypad */
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    max-width: 480px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px)
+             calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);
+    overflow: hidden;
+  }
+
+  /* Top bar: rarely used settings */
+  .bar { display: flex; align-items: center; gap: 6px; flex: none; }
+  .bar h1 {
+    flex: 1; min-width: 0; margin: 0; font-size: 1.05rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chip {
+    min-width: 44px; height: 44px; padding: 0 10px; border-radius: 12px;
+    border: 1px solid var(--line); background: transparent; font-weight: 700; color: var(--text);
+  }
+  .chip.round { border-radius: 50%; padding: 0; font-size: 1.15rem; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; height: 44px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font-weight: 700; min-width: 40px; padding: 0 8px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #14171c; }
+
+  /* Result + diagram: takes whatever height is left */
+  .hero {
+    flex: 1 1 auto; min-height: 110px;
+    display: grid; grid-template-columns: 1fr 1.1fr; grid-template-rows: minmax(0, 1fr);
+    align-items: center; gap: 4px;
+    background: var(--card); border-radius: 16px; padding: 8px 12px 8px 4px;
+  }
+  .hero-wrap { flex: 1 1 auto; min-height: 110px; container-type: size; display: flex; }
+  .hero-wrap .hero { flex: 1; min-height: 0; }
+  .hero svg { width: 100%; height: 100%; display: block; }
+  /* Tall phones: diagram above the result, bigger */
+  @container (min-height: 330px) {
+    .hero { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; padding: 12px; }
+    .readout .angle { font-size: 4rem; }
+  }
+  .readout { text-align: center; min-width: 0; }
+  .readout .label { color: var(--muted); font-size: .85rem; }
+  .readout .angle {
+    font-size: min(3.4rem, 13.5vw); font-weight: 800; letter-spacing: -1px; line-height: 1.05;
+    margin: 2px 0 4px; font-variant-numeric: tabular-nums;
+  }
+  .readout .dev { font-size: 1rem; font-weight: 700; min-height: 1.3em; }
+  .dev.ok { color: var(--ok); }
+  .dev.open, .dev.closed { color: var(--accent); }
+  .dev.hint { color: var(--muted); font-weight: 600; }
+  .dev.pending { color: var(--muted); font-weight: 600; font-size: .85rem; }
+  .dev.error { color: var(--warn); font-size: .85rem; }
+
+  /* Measurement tiles */
+  .fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: none; }
+  .tile {
+    text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 14px;
+    padding: 7px 8px 6px; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  }
+  .tile[aria-pressed="true"] { border-color: var(--accent); background: #262c36; }
+  .tile.c[aria-pressed="true"] { border-color: var(--blue); }
+  .tile.bad { border-color: var(--warn) !important; }
+  .tile-head { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .badge {
+    flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 800; font-size: .85rem; color: #14171c; background: var(--accent);
+  }
+  .tile.c .badge { background: var(--blue); }
+  .tile-val {
+    font-size: 1.3rem; font-weight: 700; height: 1.6rem; line-height: 1.6rem;
+    font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
+  }
+  .tile-val .ph { color: var(--line); font-weight: 600; }
+  .caret { display: none; width: 2px; height: 1.25rem; background: var(--accent); vertical-align: -3px; margin-left: 1px; animation: blink 1s steps(1) infinite; }
+  .tile.c .caret { background: var(--blue); }
+  .tile[aria-pressed="true"] .caret { display: inline-block; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Keypad: bottom of the screen, under the thumb */
+  .pad {
+    flex: none;
+    height: clamp(200px, 44dvh, 340px);
+    display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 8px;
+  }
+  .key {
+    border: 0; border-radius: 14px; background: var(--key); font-size: 1.7rem; font-weight: 600;
+    display: grid; place-items: center;
+  }
+  .key:active { filter: brightness(1.45); }
+  .key.fn { background: var(--key-fn); color: var(--accent); font-size: 1.4rem; font-weight: 800; }
+  .key.zero { grid-column: span 2; }
+  .key.next {
+    grid-column: 4; grid-row: 3 / span 2; background: var(--accent); color: #14171c;
+    font-size: 1.05rem; font-weight: 800; line-height: 1.2;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  }
+  .key.next span { display: block; font-size: 1.6rem; }
+
+  /* Help sheet (bottom sheet, closes with the thumb) */
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+  .sheet[hidden] { display: none; }
+  .sheet-panel {
+    width: 100%; max-width: 480px; background: var(--card); border-radius: 20px 20px 0 0;
+    padding: 18px 18px calc(env(safe-area-inset-bottom) + 16px);
+    max-height: 100%; overflow-y: auto; user-select: text; -webkit-user-select: text;
+  }
+  .sheet-panel h2 { margin: 0 0 8px; font-size: 1.15rem; }
+  .sheet-panel ol { margin: 0 0 10px; padding-left: 1.3rem; color: var(--text); }
+  .sheet-panel li { margin: 6px 0; }
+  .sheet-panel .formula { font-family: ui-monospace, Menlo, monospace; font-size: .9rem; color: var(--muted); margin: 10px 0; }
+  .sheet-panel .note { color: var(--muted); font-size: .9rem; margin: 8px 0 14px; }
+  .btn {
+    display: block; width: 100%; min-height: 54px; border-radius: 14px; border: 2px solid var(--line);
+    background: transparent; font-weight: 800; font-size: 1.05rem; margin-top: 10px;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #14171c; }
+  [hidden] { display: none !important; }
+
+  /* Very short screens: tighten, and allow scrolling only as a last resort */
+  @media (max-height: 560px) {
+    :root { --gap: 7px; }
+    .app { overflow-y: auto; }
+    .hero-wrap { min-height: 96px; }
+    .pad { gap: 6px; }
+    .readout .label { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <h1 data-i18n="title">Angle de coin</h1>
+    <button type="button" class="chip" id="unitBtn" aria-label="Unité / Unit">mm</button>
+    <div class="seg" role="group" aria-label="Langue / Language">
+      <button type="button" data-lang="fr">FR</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+    <button type="button" class="chip round" id="helpBtn" aria-label="Aide / Help">?</button>
+  </header>
+
+  <div class="hero-wrap"><section class="hero">
+    <svg viewBox="0 0 200 160" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="diagramTitle">
+      <title id="diagramTitle" data-i18n="diagram">Schéma du coin</title>
+      <g id="dg"></g>
+    </svg>
+    <div class="readout" aria-live="polite">
+      <div class="label" data-i18n="resultLabel">Angle du coin</div>
+      <div class="angle" id="angle">—</div>
+      <div class="dev" id="dev"></div>
+    </div>
+  </section></div>
+
+  <section class="fields">
+    <button type="button" class="tile" data-field="a">
+      <span class="tile-head"><span class="badge">a</span><span data-i18n="wallA">Mur A</span></span>
+      <span class="tile-val"></span>
+    </button>
+    <button type="button" class="tile" data-field="b">
+      <span class="tile-head"><span class="badge">b</span><span data-i18n="wallB">Mur B</span></span>
+      <span class="tile-val"></span>
+    </button>
+    <button type="button" class="tile c" data-field="c">
+      <span class="tile-head"><span class="badge">c</span><span data-i18n="diag">Diagonale</span></span>
+      <span class="tile-val"></span>
+    </button>
+  </section>
+
+  <section class="pad" aria-label="Clavier / Keypad">
+    <button type="button" class="key" data-key="1">1</button>
+    <button type="button" class="key" data-key="2">2</button>
+    <button type="button" class="key" data-key="3">3</button>
+    <button type="button" class="key fn" data-key="back" aria-label="Effacer un chiffre / Backspace">⌫</button>
+    <button type="button" class="key" data-key="4">4</button>
+    <button type="button" class="key" data-key="5">5</button>
+    <button type="button" class="key" data-key="6">6</button>
+    <button type="button" class="key fn" data-key="clear" data-i18n-aria="clearAll">C</button>
+    <button type="button" class="key" data-key="7">7</button>
+    <button type="button" class="key" data-key="8">8</button>
+    <button type="button" class="key" data-key="9">9</button>
+    <button type="button" class="key next" data-key="next"><span>▶</span><b data-i18n="next">Suivant</b></button>
+    <button type="button" class="key zero" data-key="0">0</button>
+    <button type="button" class="key" data-key="dec" id="decKey">,</button>
+  </section>
+</div>
+
+<div class="sheet" id="help" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <h2 id="helpTitle" data-i18n="howTitle">Comment mesurer</h2>
+    <ol>
+      <li data-i18n="how1">Faites un repère sur chaque mur, à partir du coin.</li>
+      <li data-i18n="how2">Mesurez du coin à chaque repère : a et b.</li>
+      <li data-i18n="how3">Mesurez en ligne droite entre les deux repères : c.</li>
+    </ol>
+    <div class="formula">Angle = arccos((a² + b² − c²) / 2ab)</div>
+    <div class="note" data-i18n="keysNote">C efface les trois mesures. ▶ passe à la mesure suivante.</div>
+    <button type="button" class="btn" id="install" hidden data-i18n="install">Installer l'app</button>
+    <button type="button" class="btn primary" id="helpClose">OK</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STR = {
+    fr: {
+      title: "Angle de coin",
+      diagram: "Schéma du coin",
+      resultLabel: "Angle du coin",
+      wallA: "Mur A",
+      wallB: "Mur B",
+      diag: "Diagonale",
+      corner: "Coin",
+      next: "Suivant",
+      clearAll: "Tout effacer",
+      install: "Installer l'app",
+      howTitle: "Comment mesurer",
+      how1: "Faites un repère sur chaque mur, à partir du coin.",
+      how2: "Mesurez du coin à chaque repère : a et b.",
+      how3: "Mesurez en ligne droite entre les deux repères : c.",
+      keysNote: "C efface les trois mesures. ▶ passe à la mesure suivante.",
+      square: "D'équerre",
+      open: "ouvert",
+      closed: "fermé",
+      enter: "Saisissez ",
+      and: " et ",
+      errPositive: "Les longueurs doivent être supérieures à 0.",
+      errTriangle: "Triangle impossible : c doit être entre {min} et {max}.",
+      inch: "pouce"
+    },
+    en: {
+      title: "Corner angle",
+      diagram: "Corner diagram",
+      resultLabel: "Corner angle",
+      wallA: "Wall A",
+      wallB: "Wall B",
+      diag: "Diagonal",
+      corner: "Corner",
+      next: "Next",
+      clearAll: "Clear all",
+      install: "Install app",
+      howTitle: "How to measure",
+      how1: "Make a mark on each wall, starting from the corner.",
+      how2: "Measure from the corner to each mark: a and b.",
+      how3: "Measure straight across between the two marks: c.",
+      keysNote: "C clears all three measurements. ▶ moves to the next one.",
+      square: "Square",
+      open: "open",
+      closed: "closed",
+      enter: "Enter ",
+      and: " and ",
+      errPositive: "Lengths must be greater than 0.",
+      errTriangle: "Not a triangle: c must be between {min} and {max}.",
+      inch: "inch"
+    }
+  };
+  var UNITS = ["mm", "cm", "in"];
+  var FIELDS = ["a", "b", "c"];
+  var MAX_INT = 5, MAX_DEC = 2;
+
+  var store = {
+    get: function (k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  var lang = store.get("lang", "fr");
+  var unit = store.get("unit", "mm");
+  if (!STR[lang]) lang = "fr";
+  if (UNITS.indexOf(unit) < 0) unit = "mm";
+
+  // Raw typed strings use "." internally; shown with the language's decimal separator.
+  var vals = { a: "", b: "", c: "" };
+  var active = "a";
+  var editing = false; // true while the active field is being typed in
+
+  var $ = function (id) { return document.getElementById(id); };
+  var tiles = {};
+  document.querySelectorAll(".tile").forEach(function (el) { tiles[el.getAttribute("data-field")] = el; });
+
+  function t(k) { return STR[lang][k]; }
+  function sep() { return lang === "fr" ? "," : "."; }
+  function fmt(n, digits) {
+    return n.toLocaleString(lang === "fr" ? "fr-FR" : "en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+  // Length shown like the tiles: up to 2 decimals, no thousands separator
+  function fmtLen(n) { return String(Math.round(n * 100) / 100).replace(".", sep()); }
+  // Number followed by its unit: 1800 mm, 48″
+  function withUnit(txt) { return unit === "in" ? txt + "″" : txt + " " + unit; }
+  // Unit button: mm, cm, pouce / inch
+  function applyUnit() { $("unitBtn").textContent = unit === "in" ? t("inch") : unit; }
+  function num(s) { return s === "" ? null : parseFloat(s); }
+
+  // Law of cosines: angle opposite side c, in degrees.
+  function cornerAngle(a, b, c) {
+    if (a === null || b === null || c === null) return { empty: true };
+    if (isNaN(a) || isNaN(b) || isNaN(c) || a <= 0 || b <= 0 || c <= 0) return { error: "errPositive" };
+    if (c >= a + b || c <= Math.abs(a - b)) return { error: "errTriangle" };
+    var cos = (a * a + b * b - c * c) / (2 * a * b);
+    cos = Math.max(-1, Math.min(1, cos));
+    return { angle: Math.acos(cos) * 180 / Math.PI };
+  }
+  window.cornerAngle = cornerAngle; // exposed for quick checks
+
+  // ---- Input ----
+  function press(key) {
+    var s = vals[active];
+    if (/^[0-9]$/.test(key)) {
+      var parts = s.split(".");
+      if (parts.length === 2) {
+        if (parts[1].length >= MAX_DEC) return;
+        s += key;
+      } else if (s === "0") {
+        s = key;
+      } else {
+        if (s.length >= MAX_INT) return;
+        s += key;
+      }
+      vals[active] = s; editing = true;
+    } else if (key === "dec") {
+      if (s.indexOf(".") >= 0) return;
+      vals[active] = (s === "" ? "0" : s) + "."; editing = true;
+    } else if (key === "back") {
+      vals[active] = s.slice(0, -1); editing = true;
+    } else if (key === "clear") {
+      vals = { a: "", b: "", c: "" }; active = "a"; editing = false;
+    } else if (key === "next") {
+      select(FIELDS[(FIELDS.indexOf(active) + 1) % 3]); return;
+    } else if (key === "prev") {
+      select(FIELDS[(FIELDS.indexOf(active) + 2) % 3]); return;
+    }
+    render();
+  }
+
+  function select(f) {
+    active = f; editing = false;
+    render();
+  }
+
+  // ---- Rendering ----
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n]").forEach(function (el) { el.textContent = t(el.getAttribute("data-i18n")); });
+    document.querySelectorAll("[data-i18n-aria]").forEach(function (el) { el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria"))); });
+    document.title = t("title");
+    document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
+    $("decKey").textContent = sep();
+    applyUnit();
+  }
+
+  function render() {
+    var a = num(vals.a), b = num(vals.b), c = num(vals.c);
+    var res = cornerAngle(a, b, c);
+    var labels = { a: t("wallA"), b: t("wallB"), c: t("diag") };
+
+    FIELDS.forEach(function (f) {
+      var el = tiles[f];
+      var v = vals[f];
+      var box = el.querySelector(".tile-val");
+      box.innerHTML = "";
+      if (v === "") {
+        var ph = document.createElement("span");
+        ph.className = "ph";
+        ph.textContent = unit === "in" ? "″" : unit;
+        if (f !== active) box.appendChild(ph);
+      } else {
+        box.appendChild(document.createTextNode(v.replace(".", sep())));
+      }
+      var caret = document.createElement("span");
+      caret.className = "caret";
+      box.appendChild(caret);
+      el.setAttribute("aria-pressed", String(f === active));
+      el.setAttribute("aria-label", f + ", " + labels[f] + ", " + (v === "" ? "—" : withUnit(v.replace(".", sep()))));
+      el.classList.remove("bad");
+      // Shrink long numbers so they always fit the tile
+      box.style.fontSize = "";
+      var size = parseFloat(getComputedStyle(box).fontSize);
+      while (box.scrollWidth > box.clientWidth && size > 13) {
+        size -= 1;
+        box.style.fontSize = size + "px";
+      }
+    });
+
+    var angleEl = $("angle"), devEl = $("dev");
+    if (res.empty) {
+      var missing = FIELDS.filter(function (f) { return vals[f] === ""; });
+      angleEl.textContent = "—";
+      devEl.textContent = t("enter") + (missing.length > 1 ? missing.slice(0, -1).join(", ") + t("and") + missing[missing.length - 1] : missing[0]);
+      devEl.className = "dev hint";
+      draw(null, a, b);
+      return;
+    }
+    if (res.error) {
+      angleEl.textContent = "—";
+      var msg = t(res.error);
+      if (res.error === "errTriangle") {
+        // |a − b| and a + b computed from the values entered
+        // mm/cm: unit once at the end ("200 et 1800 mm"); inches: ″ after each number ("12,5″ et 48″")
+        var lo = fmtLen(Math.abs(a - b)), hi = fmtLen(a + b);
+        msg = msg.replace("{min}", unit === "in" ? lo + "″" : lo).replace("{max}", withUnit(hi));
+      }
+      devEl.textContent = msg;
+      // While a number is still being typed, show the problem quietly instead of flashing red.
+      if (editing) {
+        devEl.className = "dev pending";
+      } else {
+        devEl.className = "dev error";
+        if (res.error === "errTriangle") tiles.c.classList.add("bad");
+        else FIELDS.forEach(function (f) { if (!(num(vals[f]) > 0)) tiles[f].classList.add("bad"); });
+      }
+      draw(null, a, b);
+      return;
+    }
+    var rounded = Math.round(res.angle * 10) / 10;
+    var d = Math.round((rounded - 90) * 10) / 10;
+    angleEl.textContent = fmt(rounded, 1) + "°";
+    if (d === 0) {
+      devEl.textContent = t("square");
+      devEl.className = "dev ok";
+    } else if (d > 0) {
+      devEl.textContent = "+" + fmt(d, 1) + "° " + t("open");
+      devEl.className = "dev open";
+    } else {
+      devEl.textContent = "−" + fmt(-d, 1) + "° " + t("closed");
+      devEl.className = "dev closed";
+    }
+    draw(res.angle, a, b);
+  }
+
+  function draw(angleDeg, a, b) {
+    // Triangle: corner O, mark on wall A, mark on wall B. True angle (limited to 20–160° to stay legible).
+    var shown = angleDeg == null ? 90 : Math.max(20, Math.min(160, angleDeg));
+    var th = shown * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+    var O = { x: 0, y: 0 }, L = 100;
+    var la = L, lb = L;
+    if (a > 0 && b > 0) {
+      var m = Math.max(a, b);
+      la = Math.max(35, L * a / m);
+      lb = Math.max(35, L * b / m);
+    }
+    var A = { x: la, y: 0 };
+    var B = { x: lb * cs, y: lb * sn };
+    var r = Math.min(22, la * 0.3, lb * 0.3);
+    var mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+    var dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
+    var nx = dy / len, ny = -dx / len;
+    if (mid.x * nx + mid.y * ny < 0) { nx = -nx; ny = -ny; }
+
+    function seg(p, q, color, f) {
+      var on = f === active;
+      return '<line x1="' + p.x + '" y1="' + p.y + '" x2="' + q.x + '" y2="' + q.y + '" stroke="' + color +
+        '" stroke-width="' + (on ? 6 : 3.5) + '" stroke-linecap="round" opacity="' + (on ? 1 : 0.6) + '"/>';
+    }
+    function label(x, y, txt, color, f) {
+      return '<text x="' + x + '" y="' + y + '" fill="' + color + '" font-size="' + (f === active ? 19 : 15) +
+        '" font-weight="800" text-anchor="middle" opacity="' + (f === active ? 1 : 0.75) + '">' + txt + '</text>';
+    }
+
+    var s = "";
+    s += '<polygon points="' + [O, A, B].map(function (p) { return p.x + "," + p.y; }).join(" ") +
+      '" fill="rgba(90,176,255,.10)" stroke="none"/>';
+    s += seg(A, B, "var(--blue)", "c");
+    s += seg(O, A, "var(--accent)", "a");
+    s += seg(O, B, "var(--accent)", "b");
+    s += '<path d="M ' + r + ' 0 A ' + r + ' ' + r + ' 0 0 1 ' + (r * cs) + ' ' + (r * sn) + '" fill="none" stroke="var(--text)" stroke-width="2"/>';
+    s += '<circle cx="' + A.x + '" cy="' + A.y + '" r="4.5" fill="var(--accent)"/>';
+    s += '<circle cx="' + B.x + '" cy="' + B.y + '" r="4.5" fill="var(--accent)"/>';
+    s += '<circle cx="0" cy="0" r="5" fill="var(--text)"/>';
+    // Corner label, placed outside the angle (opposite the bisector)
+    var bx = -Math.cos(th / 2), by = -Math.sin(th / 2);
+    s += '<text x="' + (bx * 12) + '" y="' + (by * 12 - 2) + '" fill="var(--text)" font-size="12" font-weight="700" text-anchor="' +
+      (bx < -0.3 ? "end" : "middle") + '">' + t("corner") + '</text>';
+    var la_ = { x: A.x / 2 + 6, y: -9 };
+    var lb_ = { x: B.x / 2 - sn * 14, y: B.y / 2 + cs * 14 + 6 };
+    var lc_ = { x: mid.x + nx * 15, y: mid.y + ny * 15 + 6 };
+    s += label(la_.x, la_.y, "a", "var(--accent)", "a");
+    s += label(lb_.x, lb_.y, "b", "var(--accent)", "b");
+    s += label(lc_.x, lc_.y, "c", "var(--blue)", "c");
+    $("dg").innerHTML = s;
+
+    // Frame from the geometry only, sized for the largest (highlighted) label and stroke,
+    // so switching between a, b and c never moves or rescales the triangle.
+    var box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    function add(x0, y0, x1, y1) {
+      box.x0 = Math.min(box.x0, x0); box.y0 = Math.min(box.y0, y0);
+      box.x1 = Math.max(box.x1, x1); box.y1 = Math.max(box.y1, y1);
+    }
+    [O, A, B].forEach(function (p) { add(p.x - 5, p.y - 5, p.x + 5, p.y + 5); });
+    [la_, lb_, lc_].forEach(function (p) { add(p.x - 7, p.y - 15, p.x + 7, p.y + 4); });
+    var cxl = bx * 12, cyl = by * 12 - 2, CW = 44; // corner label, widest of "Coin"/"Corner"
+    if (bx < -0.3) add(cxl - CW, cyl - 11, cxl, cyl + 3); else add(cxl - CW / 2, cyl - 11, cxl + CW / 2, cyl + 3);
+    fitDiagram(box);
+  }
+
+  // Zoom the drawing to fill its panel, whatever the corner angle.
+  function fitDiagram(box) {
+    var pad = 6;
+    var bw = box.x1 - box.x0, bh = box.y1 - box.y0;
+    var w = Math.max(bw + 2 * pad, 120), h = Math.max(bh + 2 * pad, 110);
+    var x = box.x0 + bw / 2 - w / 2, y = box.y0 + bh / 2 - h / 2;
+    $("dg").parentNode.setAttribute("viewBox", [x, y, w, h].map(function (n) { return n.toFixed(1); }).join(" "));
+  }
+
+
+  // ---- Events ----
+  document.querySelector(".pad").addEventListener("click", function (e) {
+    var k = e.target.closest("[data-key]");
+    if (!k) return;
+    if (navigator.vibrate) navigator.vibrate(8);
+    press(k.getAttribute("data-key"));
+  });
+  FIELDS.forEach(function (f) {
+    tiles[f].addEventListener("click", function () { select(f); });
+  });
+
+  // Physical keyboard (handy on a computer)
+  document.addEventListener("keydown", function (e) {
+    if (!$("help").hidden) { if (e.key === "Escape" || e.key === "Enter") closeHelp(); return; }
+    var k = e.key;
+    if (/^[0-9]$/.test(k)) press(k);
+    else if (k === "," || k === ".") press("dec");
+    else if (k === "Backspace") press("back");
+    else if (k === "Escape" || k === "Delete") press("clear");
+    else if (k === "Enter" || (k === "Tab" && !e.shiftKey) || k === "ArrowRight") press("next");
+    else if ((k === "Tab" && e.shiftKey) || k === "ArrowLeft") press("prev");
+    else return;
+    e.preventDefault();
+  });
+
+  document.querySelectorAll("[data-lang]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      lang = btn.getAttribute("data-lang");
+      store.set("lang", lang);
+      applyLang();
+      render();
+    });
+  });
+  $("unitBtn").addEventListener("click", function () {
+    unit = UNITS[(UNITS.indexOf(unit) + 1) % UNITS.length];
+    store.set("unit", unit);
+    applyUnit();
+    render();
+  });
+
+  // Help sheet
+  function openHelp() { $("help").hidden = false; $("helpClose").focus(); }
+  function closeHelp() { $("help").hidden = true; }
+  $("helpBtn").addEventListener("click", openHelp);
+  $("helpClose").addEventListener("click", closeHelp);
+  $("help").addEventListener("click", function (e) { if (e.target === $("help")) closeHelp(); });
+
+  // Install (Android Chrome)
+  var deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    $("install").hidden = false;
+  });
+  $("install").addEventListener("click", function () {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.finally(function () { deferredPrompt = null; $("install").hidden = true; });
+  });
+  window.addEventListener("appinstalled", function () { $("install").hidden = true; });
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+
+  applyLang();
+  render();
+})();
+</script>
+</body>
+</html>
