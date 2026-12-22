@@ -29,7 +29,7 @@ install button.
 2. Upload the contents of this folder to the root of the repo (Add file → Upload files),
    keeping the `icons/` folder.
 3. Go to **Settings → Pages**. Under *Build and deployment*, choose **Deploy from a branch**,
-   branch **main**, folder **/ (root)**, then **Save**.
+   branch **master**, folder **/ (root)**, then **Save**.
 4. After a minute, the app is live at `https://<your-username>.github.io/corner-angle/`.
 
 ## Install on an Android phone
